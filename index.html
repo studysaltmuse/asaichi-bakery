@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>朝市のパン屋 — Asaichi Bakery</title>
+<meta name="description" content="14日間のパン屋経営シミュレーション。天気と材料の相場を見て、焼く数と値段を決め、お店を育てよう。">
+<meta name="theme-color" content="#f7ecd7">
+<style>
+:root{
+  --paper:#f7ecd7; --paper2:#fffaf0; --ink:#3d2a1a; --muted:#7a6248;
+  --primary:#c8502e; --on-primary:#fff7ea; --brown:#6b3f22; --moss:#5a7247;
+  --indigo:#2e4a62; --gold:#d9a441; --outline:#d8c39c; --error:#b3261e;
+  --shadow:0 1px 2px rgba(107,63,34,.12),0 10px 28px rgba(107,63,34,.16);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+h1,h2,h3,.serif{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
+button,input{font:inherit}
+button{min-height:44px;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:8px;top:8px;background:var(--paper2);padding:8px 16px;z-index:9}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;margin-bottom:16px}
+h1{font-size:clamp(28px,5vw,42px);margin:0;letter-spacing:.04em}
+.en{color:var(--muted);letter-spacing:.18em;font-size:12px}
+.lede{margin:0;color:var(--muted);max-width:62ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:16px 0}
+.stat{background:var(--paper2);border:1px solid var(--outline);border-radius:12px;padding:10px 14px}
+.stat .cap{font-size:12px;color:var(--muted)}
+.stat .num{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .num small{font-size:13px;color:var(--muted);font-weight:400}
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;align-items:start}
+@media(max-width:880px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--paper2);border:1px solid var(--outline);border-radius:16px;box-shadow:var(--shadow);padding:20px}
+.panel h2{margin:0 0 12px;font-size:20px}
+/* 店先（大胆さはここに） */
+.shop{border-radius:12px;overflow:hidden;border:1px solid var(--outline);background:linear-gradient(#bcd3e2,#e8eef0 55%,#e6d3ae)}
+.awning{height:52px;background:repeating-linear-gradient(90deg,var(--primary) 0 44px,var(--paper2) 44px 88px);
+  border-bottom:6px solid var(--brown);position:relative}
+.awning::after{content:"";position:absolute;inset:auto 0 -14px;height:14px;
+  background:radial-gradient(circle at 22px -4px,transparent 20px,var(--brown) 21px);background-size:44px 14px;opacity:.25}
+.sign{text-align:center;font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;font-size:26px;letter-spacing:.3em;
+  color:var(--brown);padding:14px 0 2px}
+.sky{text-align:center;font-size:15px;color:var(--indigo);min-height:26px;padding:0 12px}
+.shelf{margin:10px 18px 18px;background:#8a5a33;border-radius:8px;padding:12px;min-height:118px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -8px 0 rgba(0,0,0,.18)}
+.loaves{display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start}
+.loaf{width:26px;height:17px;border-radius:50% 50% 46% 46%/72% 72% 40% 40%;
+  background:radial-gradient(ellipse at 38% 30%,#f0c078,#c47f3a 70%,#9c5f27);position:relative;flex:none}
+.loaf::after{content:"";position:absolute;left:20%;right:20%;top:34%;height:2px;background:rgba(107,63,34,.55);border-radius:2px;transform:rotate(-8deg)}
+.loaf.sold{opacity:.28;filter:grayscale(.6)}
+.loaf.waste{opacity:.5;filter:grayscale(.9)}
+.shelf-empty{color:#f3e2c2;text-align:center;padding:26px 8px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+/* 操作 */
+.field{margin:16px 0}
+.field label{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-bottom:6px}
+.field output{font-variant-numeric:tabular-nums;color:var(--primary);font-size:20px}
+input[type=range]{width:100%;height:44px;accent-color:var(--primary);margin:0}
+.hint{font-size:13px;color:var(--muted);margin:2px 0 0}
+.recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.recipe{border:1.5px solid var(--outline);background:var(--paper);border-radius:12px;padding:10px;text-align:left;color:var(--ink)}
+.recipe[aria-pressed=true]{border-color:var(--primary);background:#fbe9dc;box-shadow:inset 0 0 0 1px var(--primary)}
+.recipe b{display:block;font-size:16px}
+.recipe span{font-size:12px;color:var(--muted);display:block;line-height:1.45}
+.forecast{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.chip{border:1px solid var(--outline);background:var(--paper);border-radius:999px;padding:6px 14px;font-size:14px}
+.chip b{font-variant-numeric:tabular-nums}
+.estimate{background:var(--paper);border:1px dashed var(--outline);border-radius:12px;padding:12px 16px;font-variant-numeric:tabular-nums}
+.estimate .row{display:flex;justify-content:space-between;gap:12px}
+.estimate .warn{color:var(--error);font-weight:700}
+.open-btn{width:100%;margin-top:16px;background:var(--primary);color:var(--on-primary);border:0;border-radius:12px;
+  font-size:19px;font-weight:700;padding:14px;transition:background .15s,transform .15s}
+.open-btn:hover:not(:disabled){background:#a93f21}
+.open-btn:active:not(:disabled){transform:translateY(1px)}
+.open-btn:disabled{background:#c9b18c;cursor:not-allowed}
+.ghost{background:transparent;border:1.5px solid var(--brown);color:var(--brown);border-radius:12px;padding:10px 18px;font-weight:700}
+.ghost:hover{background:#f1dfc2}
+.result{border-left:5px solid var(--gold);background:#fdf3dd;border-radius:0 12px 12px 0;padding:14px 18px;margin-top:16px}
+.result h3{margin:0 0 6px}
+.result p{margin:4px 0;font-variant-numeric:tabular-nums}
+.profit-pos{color:var(--moss);font-weight:700}.profit-neg{color:var(--error);font-weight:700}
+/* 設備・記録 */
+.upgrades{display:grid;gap:8px}
+.upgrade{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--outline);
+  border-radius:12px;padding:10px 14px;background:var(--paper)}
+.upgrade b{display:block}.upgrade span{font-size:13px;color:var(--muted)}
+.upgrade button{background:var(--moss);color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:700;flex:none}
+.upgrade button:disabled{background:#b9bfa9;cursor:not-allowed}
+.upgrade.owned{opacity:.75}
+.bars{display:flex;align-items:flex-end;gap:4px;height:96px;margin-top:8px;border-bottom:2px solid var(--outline);padding:0 2px}
+.bar{flex:1;background:var(--gold);border-radius:4px 4px 0 0;min-height:3px;position:relative}
+.bar.neg{background:var(--error)}
+.bar span{position:absolute;left:50%;transform:translateX(-50%);bottom:-22px;font-size:11px;color:var(--muted)}
+.bars-wrap{padding-bottom:24px}
+.log{margin:0;padding-left:20px;font-size:14px;color:var(--muted);max-height:180px;overflow:auto}
+.log li{margin:3px 0}
+.final{text-align:center;padding:8px 0}
+.final .score{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--primary)}
+.title-badge{display:inline-block;background:var(--indigo);color:#fff;border-radius:999px;padding:4px 18px;font-weight:700}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:var(--ink);color:var(--paper2);
+  padding:12px 22px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:10;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+footer{margin-top:32px;color:var(--muted);font-size:13px}
+footer a{color:var(--indigo)}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<div class="wrap">
+<header>
+  <div>
+    <h1>朝市のパン屋</h1>
+    <div class="en">ASAICHI BAKERY — 14-DAY MANAGEMENT</div>
+  </div>
+  <p class="lede">朝市のはずれの小さなパン屋を、14日間切り盛りします。天気と材料の相場を見て、焼く数・値段・今日の看板レシピを決めてください。売れ残りは廃棄、品切れは評判の好機。設備を買えば店は育ちます。</p>
+</header>
+
+<main id="main">
+<div class="stats" aria-label="お店の状態">
+  <div class="stat"><div class="cap">日付</div><div class="num" id="stDay">1 <small>/ 14日目</small></div></div>
+  <div class="stat"><div class="cap">所持金</div><div class="num" id="stMoney">8,000<small> 円</small></div></div>
+  <div class="stat"><div class="cap">評判</div><div class="num" id="stRep">50</div></div>
+  <div class="stat"><div class="cap">通算利益</div><div class="num" id="stProfit">0<small> 円</small></div></div>
+  <div class="stat"><div class="cap">自己ベスト</div><div class="num" id="stBest">—</div></div>
+</div>
+
+<div class="grid">
+  <section class="panel" aria-labelledby="shopH">
+    <h2 id="shopH" class="serif">店先</h2>
+    <div class="shop">
+      <div class="awning" aria-hidden="true"></div>
+      <div class="sign">朝市パン屋</div>
+      <div class="sky" id="sky" aria-live="polite"></div>
+      <div class="shelf"><div class="loaves" id="loaves"></div></div>
+    </div>
+    <div class="legend"><span>● 焼きたて</span><span>薄い＝売れた</span><span>灰色＝売れ残り</span><span id="shelfCount"></span></div>
+    <div id="resultBox"></div>
+    <h2 class="serif" style="margin-top:24px">日々の利益</h2>
+    <div class="bars-wrap"><div class="bars" id="bars" aria-label="日ごとの利益グラフ"></div></div>
+    <h2 class="serif">店の日誌</h2>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <section class="panel" aria-labelledby="planH" id="planPanel">
+    <h2 id="planH" class="serif">今日の仕込み</h2>
+    <div class="forecast" id="forecast"></div>
+
+    <div class="field">
+      <label for="bake">焼く数 <output id="bakeOut" for="bake">30個</output></label>
+      <input type="range" id="bake" min="0" max="60" step="1" value="30">
+      <p class="hint" id="bakeHint"></p>
+    </div>
+    <div class="field">
+      <label for="price">1個の値段 <output id="priceOut" for="price">340円</output></label>
+      <input type="range" id="price" min="180" max="620" step="10" value="340">
+      <p class="hint">安いほどよく売れて評判が上がり、高いほど1個の儲けが増えます。</p>
+    </div>
+
+    <div class="field">
+      <label id="recipeLabel">看板レシピ</label>
+      <div class="recipes" role="group" aria-labelledby="recipeLabel" id="recipes"></div>
+    </div>
+
+    <div class="estimate" id="estimate" aria-live="polite"></div>
+    <button class="open-btn" id="openBtn">店を開く</button>
+
+    <h2 class="serif" style="margin-top:28px">設備を買う</h2>
+    <div class="upgrades" id="upgrades"></div>
+
+    <div class="row-btns">
+      <button class="ghost" id="restartBtn">最初からやり直す</button>
+    </div>
+  </section>
+</div>
+</main>
+
+<footer>
+  進み具合はこのブラウザに自動保存されます。Museの工房（<a href="https://studysaltmuse.github.io/">studysaltmuse.github.io</a>）の作品です。
+</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const yen=n=>Math.round(n).toLocaleString("ja-JP");
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+const RECIPES=[
+ {id:"standard",name:"定番の丸パン",cost:0,desc:"材料費そのまま。どんな日も安定。"},
+ {id:"sweet",name:"甘い菓子パン",cost:35,desc:"材料費+35円。祭りと晴れの日に人気。"},
+ {id:"healthy",name:"雑穀パン",cost:20,desc:"材料費+20円。評判が上がりやすい。"},
+ {id:"luxury",name:"贅沢バター",cost:70,desc:"材料費+70円。高い値段でも売れる。"},
+];
+const UPGRADES=[
+ {id:"oven",name:"大きな窯",price:9000,desc:"一度に焼ける数が 60 → 90個に"},
+ {id:"sign",name:"目立つ看板",price:6000,desc:"お客さんがいつも15%増える"},
+ {id:"note",name:"常連ノート",price:5000,desc:"評判の効きが強くなる"},
+];
+const WEATHERS=[
+ {id:"sunny",name:"晴れ",icon:"☀",mult:1.15},
+ {id:"cloudy",name:"曇り",icon:"☁",mult:1.0},
+ {id:"rainy",name:"雨",icon:"☂",mult:0.72},
+ {id:"festival",name:"お祭り",icon:"✿",mult:1.55},
+];
+const EVENTS=[
+ {text:"近くの学校の遠足が朝市を通り、子どもたちが列を作った。",mult:1.3},
+ {text:"地元の新聞に小さく紹介された。",mult:1.2,rep:3},
+ {text:"競合の屋台が今日はお休みだった。",mult:1.18},
+ {text:"風が強く、朝市の人出が少なかった。",mult:0.82},
+ {text:"常連さんが友だちを連れてきてくれた。",mult:1.12,rep:2},
+];
+const TITLES=[[135000,"朝市の名店"],[112000,"人気のパン屋"],[92000,"町の評判店"],[68000,"駆け出しの店主"],[0,"修行中の店主"]];
+const SAVE_KEY="asaichi-bakery-v1", BEST_KEY="asaichi-bakery-best-v1";
+const DAYS=14;
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function daySeed(seed,day){return mulberry32(seed*1000+day*77+13)}
+
+function newGame(){
+  return {seed:Math.floor(Math.random()*1e9),day:1,money:8000,rep:50,totalProfit:0,
+    owned:[],history:[],log:["朝市のパン屋が開店した。14日間で店を育てよう。"],
+    bake:30,price:340,recipe:"standard",last:null,finished:false};
+}
+function validState(s){
+  if(!s||typeof s!=="object")return false;
+  const nums=["seed","day","money","rep","totalProfit","bake","price"];
+  if(!nums.every(k=>Number.isFinite(s[k])))return false;
+  if(s.day<1||s.day>DAYS+1)return false;
+  if(!Array.isArray(s.owned)||!s.owned.every(id=>UPGRADES.some(u=>u.id===id)))return false;
+  if(!Array.isArray(s.history)||!s.history.every(h=>h&&Number.isFinite(h.profit)))return false;
+  if(!Array.isArray(s.log)||!s.log.every(x=>typeof x==="string"))return false;
+  if(!RECIPES.some(r=>r.id===s.recipe))return false;
+  return true;
+}
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(validState(s))return s;}catch(e){}
+  return newGame();
+}
+let state=load();
+let best=null;
+try{const b=JSON.parse(localStorage.getItem(BEST_KEY));if(b&&Number.isFinite(b.score))best=b;}catch(e){}
+
+function save(){
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}
+  catch(e){toast("保存に失敗しました（容量不足かもしれません）");}
+}
+function toast(msg){
+  const t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toast._h);toast._h=setTimeout(()=>t.classList.remove("show"),2600);
+}
+
+/* その日の条件（種から決まるので再読み込みでも同じ） */
+function dayInfo(day){
+  const rnd=daySeed(state.seed,day);
+  let w;
+  if(day===7||day===14)w=WEATHERS[3];
+  else{const r=rnd();w=r<0.42?WEATHERS[0]:r<0.78?WEATHERS[1]:WEATHERS[2];}
+  const flour=Math.round(85+rnd()*70);            // 材料の相場 85〜155円
+  const event=rnd()<0.34?EVENTS[Math.floor(rnd()*EVENTS.length)]:null;
+  const luck=0.86+rnd()*0.28;                      // その日の客足のゆらぎ
+  return {weather:w,flour,event,luck};
+}
+function recipe(){return RECIPES.find(r=>r.id===state.recipe)}
+function unitCost(info){return info.flour+recipe().cost}
+function bakeCap(){return state.owned.includes("oven")?90:60}
+
+/* 需要モデル（検証スクリプトと同じ式） */
+function expectedDemand(info,bake,price,recipeId,rep,owned,estimate){
+  const w=info.weather;
+  let mult=w.mult;
+  if(recipeId==="sweet"&&(w.id==="festival"||w.id==="sunny"))mult*=1.22;
+  if(recipeId==="sweet"&&w.id==="rainy")mult*=0.9;
+  if(recipeId==="healthy")mult*=1.05;
+  const ref=recipeId==="luxury"?460:recipeId==="sweet"?380:330;
+  const elasticity=Math.pow(ref/price,1.18);
+  const repFactor=owned.includes("note")?0.55+rep/80:0.68+rep/110;
+  const sign=owned.includes("sign")?1.15:1;
+  const ev=estimate?1:(info.event?info.event.mult:1);
+  return 30*mult*elasticity*repFactor*sign*ev*(estimate?1:info.luck);
+}
+
+function render(){
+  const info=dayInfo(Math.min(state.day,DAYS));
+  $("stDay").innerHTML=state.finished?`終了 <small>/ ${DAYS}日間</small>`:`${state.day} <small>/ ${DAYS}日目</small>`;
+  $("stMoney").innerHTML=`${yen(state.money)}<small> 円</small>`;
+  $("stRep").textContent=Math.round(state.rep);
+  $("stProfit").innerHTML=`${yen(state.totalProfit)}<small> 円</small>`;
+  $("stBest").innerHTML=best?`${yen(best.score)}<small> 点</small>`:"—";
+
+  $("sky").textContent=state.finished?"14日間、おつかれさまでした。":
+    `${info.weather.icon} 今日は${info.weather.name}${info.weather.id==="festival"?"の日！ 朝市は大にぎわい":""}`;
+  $("forecast").innerHTML=state.finished?"":`
+    <span class="chip">天気 <b>${info.weather.icon} ${info.weather.name}</b></span>
+    <span class="chip">材料の相場 <b>1個 ${info.flour}円</b></span>
+    ${info.event?`<span class="chip">うわさ <b>何かありそう</b></span>`:""}`;
+
+  const bakeEl=$("bake");
+  bakeEl.max=bakeCap();
+  state.bake=clamp(state.bake,0,bakeCap());
+  bakeEl.value=state.bake;$("price").value=state.price;
+  $("bakeOut").textContent=`${state.bake}個`;
+  $("priceOut").textContent=`${yen(state.price)}円`;
+  $("bakeHint").textContent=`窯の上限は${bakeCap()}個。焼きすぎると売れ残りが廃棄になります。`;
+
+  $("recipes").innerHTML=RECIPES.map(r=>`
+    <button class="recipe" data-recipe="${r.id}" aria-pressed="${r.id===state.recipe}">
+      <b>${r.name}</b><span>${r.desc}</span></button>`).join("");
+  document.querySelectorAll("[data-recipe]").forEach(b=>b.addEventListener("click",()=>{
+    state.recipe=b.dataset.recipe;save();render();
+  }));
+
+  const cost=unitCost(info)*state.bake;
+  const demand=expectedDemand(info,state.bake,state.price,state.recipe,state.rep,state.owned,true);
+  const afford=cost<=state.money;
+  $("estimate").innerHTML=state.finished?finalHtml():`
+    <div class="row"><span>仕込み費用</span><b>${yen(cost)}円</b></div>
+    <div class="row"><span>来そうなお客さん（目安）</span><b>約${Math.round(demand*0.85)}〜${Math.round(demand*1.15)}人</b></div>
+    <div class="row"><span>全部売れたら</span><b>${yen(state.price*state.bake-cost)}円の利益</b></div>
+    ${afford?"":`<div class="row warn"><span>所持金が足りません。焼く数を減らしてください。</span></div>`}
+    ${state.bake===0?`<div class="row warn"><span>0個では店を開けません。</span></div>`:""}`;
+  $("openBtn").disabled=state.finished||!afford||state.bake===0;
+  $("openBtn").textContent=state.finished?"営業終了":`${state.day}日目の店を開く`;
+
+  /* 棚 */
+  const loaves=$("loaves");
+  if(state.last){
+    const {baked,sold}=state.last;
+    loaves.innerHTML=Array.from({length:baked},(_,i)=>
+      `<span class="loaf ${i<sold?"sold":"waste"}"></span>`).join("")||`<div class="shelf-empty">棚は空っぽです</div>`;
+    $("shelfCount").textContent=`昨日: ${baked}個焼いて ${sold}個売れた`;
+  }else{
+    loaves.innerHTML=Array.from({length:state.bake},()=>`<span class="loaf"></span>`).join("")||
+      `<div class="shelf-empty">焼く数を決めると、ここにパンが並びます</div>`;
+    $("shelfCount").textContent=`仕込み中: ${state.bake}個`;
+  }
+
+  /* 結果 */
+  $("resultBox").innerHTML=state.last?`
+    <div class="result"><h3 class="serif">${state.last.day}日目の結果</h3>
+    <p>${state.last.text}</p>
+    <p>売上 ${yen(state.last.revenue)}円 − 費用 ${yen(state.last.cost)}円 ＝
+      <span class="${state.last.profit>=0?"profit-pos":"profit-neg"}">${state.last.profit>=0?"+":""}${yen(state.last.profit)}円</span></p>
+    </div>`:"";
+
+  /* 利益バー */
+  const maxAbs=Math.max(1000,...state.history.map(h=>Math.abs(h.profit)));
+  $("bars").innerHTML=state.history.map(h=>`
+    <div class="bar ${h.profit<0?"neg":""}" style="height:${Math.max(4,Math.abs(h.profit)/maxAbs*88)}px"
+      title="${h.day}日目 ${yen(h.profit)}円"><span>${h.day}</span></div>`).join("")||
+    `<p class="hint">まだ営業していません。</p>`;
+
+  $("log").innerHTML=state.log.slice(-14).reverse().map(x=>`<li>${x}</li>`).join("");
+
+  $("upgrades").innerHTML=UPGRADES.map(u=>{
+    const owned=state.owned.includes(u.id);
+    return `<div class="upgrade ${owned?"owned":""}">
+      <div><b>${u.name}</b><span>${u.desc}</span></div>
+      <button data-upgrade="${u.id}" ${owned||state.money<u.price||state.finished?"disabled":""}>
+        ${owned?"購入済み":yen(u.price)+"円"}</button></div>`;
+  }).join("");
+  document.querySelectorAll("[data-upgrade]").forEach(b=>b.addEventListener("click",()=>{
+    const u=UPGRADES.find(x=>x.id===b.dataset.upgrade);
+    if(!u||state.money<u.price||state.owned.includes(u.id))return;
+    state.money-=u.price;state.owned.push(u.id);
+    state.log.push(`${u.name}を買った（${yen(u.price)}円）。`);
+    save();render();toast(`${u.name}を買いました`);
+  }));
+}
+function finalHtml(){
+  const score=state.money+Math.round(state.rep)*100;
+  const title=TITLES.find(([min])=>score>=min)[1];
+  return `<div class="final">
+    <div class="title-badge">${title}</div>
+    <div class="score">${yen(score)} 点</div>
+    <p>所持金 ${yen(state.money)}円 ＋ 評判 ${Math.round(state.rep)} × 100<br>
+    通算利益 ${yen(state.totalProfit)}円${best&&best.score===score?"（自己ベスト更新！）":""}</p>
+    <div class="row-btns" style="justify-content:center">
+      <button class="ghost" id="copyBtn">結果をコピー</button>
+      <button class="ghost" id="againBtn">もう一度14日間</button>
+    </div></div>`;
+}
+function bindFinal(){
+  const c=$("copyBtn"),a=$("againBtn");
+  if(c)c.addEventListener("click",async()=>{
+    const score=state.money+Math.round(state.rep)*100;
+    const title=TITLES.find(([min])=>score>=min)[1];
+    const text=`朝市のパン屋 14日間の結果: ${yen(score)}点（${title}）所持金${yen(state.money)}円・評判${Math.round(state.rep)} https://studysaltmuse.github.io/asaichi-bakery/`;
+    try{await navigator.clipboard.writeText(text);toast("結果をコピーしました");}
+    catch(e){toast("コピーできませんでした");}
+  });
+  if(a)a.addEventListener("click",()=>{state=newGame();save();render();bindFinal();});
+}
+
+function openShop(){
+  if(state.finished)return;
+  const info=dayInfo(state.day);
+  const cost=unitCost(info)*state.bake;
+  if(cost>state.money||state.bake===0)return;
+  const demand=Math.max(0,Math.round(expectedDemand(info,state.bake,state.price,state.recipe,state.rep,state.owned)));
+  const sold=Math.min(state.bake,demand);
+  const waste=state.bake-sold;
+  const revenue=sold*state.price;
+  const profit=revenue-cost;
+  state.money+=profit;state.totalProfit+=profit;
+
+  let repDelta=0;const notes=[];
+  if(waste===0&&demand>state.bake){repDelta+=2;notes.push("昼前に完売し、評判が上がった。");}
+  else if(waste===0){repDelta+=1;notes.push("ちょうど売り切れた。");}
+  if(waste>state.bake*0.3){repDelta-=2;notes.push("売れ残りが多く、少し評判を落とした。");}
+  if(state.price<=260){repDelta+=1;notes.push("安さが喜ばれた。");}
+  if(state.price>=500){repDelta-=1;notes.push("「高いねえ」という声も聞こえた。");}
+  if(state.recipe==="healthy"){repDelta+=1;notes.push("雑穀パンは健康志向の常連に好評。");}
+  if(info.event){notes.unshift(info.event.text);if(info.event.rep)repDelta+=info.event.rep;}
+  state.rep=clamp(state.rep+repDelta,0,100);
+
+  const text=`${info.weather.name}の${state.day}日目。${state.bake}個焼いて${sold}個売れた`+
+    (waste?`（売れ残り${waste}個は廃棄）`:"")+`。${notes.join("")}`;
+  state.last={day:state.day,baked:state.bake,sold,revenue,cost,profit,text};
+  state.history.push({day:state.day,profit});
+  state.log.push(text);
+
+  if(state.day>=DAYS){
+    state.finished=true;
+    const score=state.money+Math.round(state.rep)*100;
+    if(!best||score>best.score){
+      best={score,money:state.money,rep:Math.round(state.rep)};
+      try{localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}
+    }
+    state.log.push(`14日間の営業が終わった。最終スコア ${yen(score)}点。`);
+  }else{
+    state.day+=1;
+    /* 明日の仕込みは今日の売れ行きを目安に */
+    state.bake=clamp(sold+(waste===0?3:-Math.ceil(waste/2)),5,bakeCap());
+  }
+  save();render();bindFinal();
+  toast(state.finished?"14日間が終わりました":`${state.last.day}日目: ${profit>=0?"+":""}${yen(profit)}円`);
+}
+
+$("bake").addEventListener("input",e=>{state.bake=+e.target.value;save();render();});
+$("price").addEventListener("input",e=>{state.price=+e.target.value;save();render();});
+$("openBtn").addEventListener("click",openShop);
+$("restartBtn").addEventListener("click",()=>{
+  if(confirm("最初からやり直しますか？（自己ベストは残ります）")){
+    state=newGame();save();render();bindFinal();toast("新しい14日間が始まりました");
+  }
+});
+render();bindFinal();
+</script>
+</body>
+</html>
