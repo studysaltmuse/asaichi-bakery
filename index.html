@@ -56,7 +56,18 @@ h1{font-size:clamp(28px,5vw,42px);margin:0;letter-spacing:.04em}
 .loaf.sold{opacity:.28;filter:grayscale(.6)}
 .loaf.waste{opacity:.5;filter:grayscale(.9)}
 .shelf-empty{color:#f3e2c2;text-align:center;padding:26px 8px}
-.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px;align-items:center}
+.seg{display:inline-flex;border:1.5px solid var(--brown);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--brown);padding:6px 14px;font-weight:700;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--brown);color:var(--paper2)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:8px 0 4px}
+.summary div{background:var(--paper);border:1px solid var(--outline);border-radius:12px;padding:8px 12px}
+.summary .cap{font-size:12px;color:var(--muted)}
+.summary .num{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.loan{border:1.5px dashed var(--indigo);background:#eef2f5;border-radius:12px;padding:14px 16px;margin-top:14px}
+.loan p{margin:0 0 10px}
+.loan button{background:var(--indigo);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:700}
 /* 操作 */
 .field{margin:16px 0}
 .field label{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin-bottom:6px}
@@ -140,10 +151,17 @@ footer a{color:var(--indigo)}
       <div class="sky" id="sky" aria-live="polite"></div>
       <div class="shelf"><div class="loaves" id="loaves"></div></div>
     </div>
-    <div class="legend"><span>● 焼きたて</span><span>薄い＝売れた</span><span>灰色＝売れ残り</span><span id="shelfCount"></span></div>
+    <div class="legend">
+      <span class="seg" role="group" aria-label="棚の表示">
+        <button id="shelfPlanBtn" aria-pressed="true">今日の仕込み</button>
+        <button id="shelfResultBtn" aria-pressed="false">昨日の結果</button>
+      </span>
+      <span id="shelfLegend">● 焼く予定</span><span id="shelfCount"></span>
+    </div>
     <div id="resultBox"></div>
     <h2 class="serif" style="margin-top:24px">日々の利益</h2>
     <div class="bars-wrap"><div class="bars" id="bars" aria-label="日ごとの利益グラフ"></div></div>
+    <div class="summary" id="summary" aria-label="経営の記録"></div>
     <h2 class="serif">店の日誌</h2>
     <ul class="log" id="log"></ul>
   </section>
@@ -170,6 +188,7 @@ footer a{color:var(--indigo)}
 
     <div class="estimate" id="estimate" aria-live="polite"></div>
     <button class="open-btn" id="openBtn">店を開く</button>
+    <div id="loanBox"></div>
 
     <h2 class="serif" style="margin-top:28px">設備を買う</h2>
     <div class="upgrades" id="upgrades"></div>
@@ -227,24 +246,42 @@ function daySeed(seed,day){return mulberry32(seed*1000+day*77+13)}
 function newGame(){
   return {seed:Math.floor(Math.random()*1e9),day:1,money:8000,rep:50,totalProfit:0,
     owned:[],history:[],log:["朝市のパン屋が開店した。14日間で店を育てよう。"],
-    bake:30,price:340,recipe:"standard",last:null,finished:false};
+    bake:30,price:340,recipe:"standard",last:null,finished:false,loanOwed:0,loans:0};
 }
 function validState(s){
   if(!s||typeof s!=="object")return false;
   const nums=["seed","day","money","rep","totalProfit","bake","price"];
   if(!nums.every(k=>Number.isFinite(s[k])))return false;
-  if(s.day<1||s.day>DAYS+1)return false;
+  if(s.day<1||s.day>DAYS+1||s.rep<0||s.rep>100||s.money<0)return false;
+  if(s.bake<0||s.bake>90||s.price<180||s.price>620)return false;
+  if(s.loanOwed!==undefined&&(!Number.isFinite(s.loanOwed)||s.loanOwed<0))return false;
+  if(s.loans!==undefined&&(!Number.isInteger(s.loans)||s.loans<0||s.loans>3))return false;
+  if(s.finished!==undefined&&typeof s.finished!=="boolean")return false;
+  if(s.last!==null&&s.last!==undefined){
+    const l=s.last;
+    if(typeof l!=="object"||typeof l.text!=="string")return false;
+    if(!["day","baked","sold","revenue","cost","profit"].every(k=>Number.isFinite(l[k])))return false;
+    if(l.baked<0||l.baked>90||l.sold<0||l.sold>l.baked)return false;
+  }
   if(!Array.isArray(s.owned)||!s.owned.every(id=>UPGRADES.some(u=>u.id===id)))return false;
-  if(!Array.isArray(s.history)||!s.history.every(h=>h&&Number.isFinite(h.profit)))return false;
+  if(!Array.isArray(s.history)||!s.history.every(h=>h&&Number.isFinite(h.profit)&&
+    ["baked","sold","waste","price"].every(k=>h[k]===undefined||Number.isFinite(h[k]))))return false;
   if(!Array.isArray(s.log)||!s.log.every(x=>typeof x==="string"))return false;
   if(!RECIPES.some(r=>r.id===s.recipe))return false;
   return true;
 }
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(validState(s))return s;}catch(e){}
+  try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(validState(s)){
+    if(!Number.isFinite(s.loanOwed))s.loanOwed=0;
+    if(!Number.isInteger(s.loans))s.loans=0;
+    if(typeof s.finished!=="boolean")s.finished=false;
+    if(s.last===undefined)s.last=null;
+    return s;}}catch(e){}
   return newGame();
 }
 let state=load();
+let shelfMode=state.last?"result":"plan";
+function scoreOf(){return state.money-state.loanOwed+Math.round(state.rep)*100}
 let best=null;
 try{const b=JSON.parse(localStorage.getItem(BEST_KEY));if(b&&Number.isFinite(b.score))best=b;}catch(e){}
 
@@ -300,18 +337,22 @@ function render(){
   $("forecast").innerHTML=state.finished?"":`
     <span class="chip">天気 <b>${info.weather.icon} ${info.weather.name}</b></span>
     <span class="chip">材料の相場 <b>1個 ${info.flour}円</b></span>
-    ${info.event?`<span class="chip">うわさ <b>何かありそう</b></span>`:""}`;
+    ${info.event?`<span class="chip">うわさ <b>${info.event.mult>=1?"にぎわいそう":"静かそう"}</b></span>`:""}
+    ${!state.finished&&state.day<DAYS?(()=>{const t=dayInfo(state.day+1);
+      return `<span class="chip">明日 <b>${t.weather.icon} ${t.weather.name}・材料1個 ${t.flour}円</b></span>`})():""}
+    ${state.loanOwed?`<span class="chip">組合への返済 <b>${yen(state.loanOwed)}円</b></span>`:""}`;
 
   const bakeEl=$("bake");
   bakeEl.max=bakeCap();
   state.bake=clamp(state.bake,0,bakeCap());
   bakeEl.value=state.bake;$("price").value=state.price;
+  bakeEl.disabled=state.finished;$("price").disabled=state.finished;
   $("bakeOut").textContent=`${state.bake}個`;
   $("priceOut").textContent=`${yen(state.price)}円`;
   $("bakeHint").textContent=`窯の上限は${bakeCap()}個。焼きすぎると売れ残りが廃棄になります。`;
 
   $("recipes").innerHTML=RECIPES.map(r=>`
-    <button class="recipe" data-recipe="${r.id}" aria-pressed="${r.id===state.recipe}">
+    <button class="recipe" data-recipe="${r.id}" aria-pressed="${r.id===state.recipe}" ${state.finished?"disabled":""}>
       <b>${r.name}</b><span>${r.desc}</span></button>`).join("");
   document.querySelectorAll("[data-recipe]").forEach(b=>b.addEventListener("click",()=>{
     state.recipe=b.dataset.recipe;save();render();
@@ -322,24 +363,44 @@ function render(){
   const afford=cost<=state.money;
   $("estimate").innerHTML=state.finished?finalHtml():`
     <div class="row"><span>仕込み費用</span><b>${yen(cost)}円</b></div>
-    <div class="row"><span>来そうなお客さん（目安）</span><b>約${Math.round(demand*0.85)}〜${Math.round(demand*1.15)}人</b></div>
+    <div class="row"><span>来そうなお客さん（目安）</span><b>約${Math.round(demand*0.86*(info.event?Math.min(1,info.event.mult):1))}〜${Math.round(demand*1.14*(info.event?Math.max(1,info.event.mult):1))}人</b></div>
     <div class="row"><span>全部売れたら</span><b>${yen(state.price*state.bake-cost)}円の利益</b></div>
     ${afford?"":`<div class="row warn"><span>所持金が足りません。焼く数を減らしてください。</span></div>`}
     ${state.bake===0?`<div class="row warn"><span>0個では店を開けません。</span></div>`:""}`;
   $("openBtn").disabled=state.finished||!afford||state.bake===0;
   $("openBtn").textContent=state.finished?"営業終了":`${state.day}日目の店を開く`;
 
-  /* 棚 */
+  /* 資金不足の救済（詰み防止）: 5個も焼けないときだけ組合から借りられる */
+  const canBorrow=!state.finished&&state.loans<3&&state.money<info.flour*5;
+  $("loanBox").innerHTML=canBorrow?`<div class="loan">
+    <p><b>仕込みの資金が心もとありません。</b><br>
+    朝市の組合から2,000円借りられます（返済は2,200円、最終スコアから差し引き。あと${3-state.loans}回まで）。</p>
+    <button id="loanBtn">組合から2,000円借りる</button></div>`:"";
+  const lb=$("loanBtn");
+  if(lb)lb.addEventListener("click",()=>{
+    if(state.finished||state.loans>=3||state.money>=dayInfo(state.day).flour*5)return;
+    state.money+=2000;state.loanOwed+=2200;state.loans+=1;
+    state.log.push("朝市の組合から2,000円借りた（返済2,200円）。");
+    save();render();bindFinal();toast("2,000円借りました（返済2,200円）");
+  });
+
+  /* 棚（今日の仕込み／昨日の結果を切替。スライダーを動かすと仕込み表示に戻る） */
+  if(!state.last)shelfMode="plan";
+  $("shelfPlanBtn").setAttribute("aria-pressed",String(shelfMode==="plan"));
+  $("shelfResultBtn").setAttribute("aria-pressed",String(shelfMode==="result"));
+  $("shelfResultBtn").disabled=!state.last;
   const loaves=$("loaves");
-  if(state.last){
+  if(shelfMode==="result"&&state.last){
     const {baked,sold}=state.last;
     loaves.innerHTML=Array.from({length:baked},(_,i)=>
       `<span class="loaf ${i<sold?"sold":"waste"}"></span>`).join("")||`<div class="shelf-empty">棚は空っぽです</div>`;
-    $("shelfCount").textContent=`昨日: ${baked}個焼いて ${sold}個売れた`;
+    $("shelfLegend").textContent="薄い＝売れた／灰色＝売れ残り";
+    $("shelfCount").textContent=`${state.last.day}日目: ${baked}個焼いて ${sold}個売れた`;
   }else{
     loaves.innerHTML=Array.from({length:state.bake},()=>`<span class="loaf"></span>`).join("")||
       `<div class="shelf-empty">焼く数を決めると、ここにパンが並びます</div>`;
-    $("shelfCount").textContent=`仕込み中: ${state.bake}個`;
+    $("shelfLegend").textContent="● 焼く予定";
+    $("shelfCount").textContent=state.finished?"営業終了":`仕込み中: ${state.bake}個`;
   }
 
   /* 結果 */
@@ -356,6 +417,24 @@ function render(){
     <div class="bar ${h.profit<0?"neg":""}" style="height:${Math.max(4,Math.abs(h.profit)/maxAbs*88)}px"
       title="${h.day}日目 ${yen(h.profit)}円"><span>${h.day}</span></div>`).join("")||
     `<p class="hint">まだ営業していません。</p>`;
+
+  /* 経営の記録（焼いた数・売れた数・廃棄率・完売日数・最高利益の日） */
+  const rec=state.history.filter(h=>Number.isFinite(h.baked));
+  if(rec.length){
+    const baked=rec.reduce((a,h)=>a+h.baked,0),sold=rec.reduce((a,h)=>a+(h.sold||0),0);
+    const waste=rec.reduce((a,h)=>a+(h.waste||0),0);
+    const sellout=rec.filter(h=>h.baked>0&&h.sold===h.baked).length;
+    const bestDay=state.history.reduce((a,h)=>h.profit>a.profit?h:a,state.history[0]);
+    $("summary").innerHTML=`
+      <div><div class="cap">焼いたパン</div><div class="num">${yen(baked)}個</div></div>
+      <div><div class="cap">売れたパン</div><div class="num">${yen(sold)}個</div></div>
+      <div><div class="cap">売れ残り率</div><div class="num">${baked?Math.round(waste/baked*100):0}%</div></div>
+      <div><div class="cap">完売した日</div><div class="num">${sellout}日</div></div>
+      <div><div class="cap">いちばん儲けた日</div><div class="num">${bestDay.day}日目 ${bestDay.profit>=0?"+":""}${yen(bestDay.profit)}円</div></div>`;
+  }else{
+    $("summary").innerHTML=state.history.length?
+      `<div><div class="cap">経営の記録</div><div class="num">次の営業から集計します</div></div>`:"";
+  }
 
   $("log").innerHTML=state.log.slice(-14).reverse().map(x=>`<li>${x}</li>`).join("");
 
@@ -375,12 +454,12 @@ function render(){
   }));
 }
 function finalHtml(){
-  const score=state.money+Math.round(state.rep)*100;
+  const score=scoreOf();
   const title=TITLES.find(([min])=>score>=min)[1];
   return `<div class="final">
     <div class="title-badge">${title}</div>
     <div class="score">${yen(score)} 点</div>
-    <p>所持金 ${yen(state.money)}円 ＋ 評判 ${Math.round(state.rep)} × 100<br>
+    <p>所持金 ${yen(state.money)}円${state.loanOwed?` − 返済 ${yen(state.loanOwed)}円`:""} ＋ 評判 ${Math.round(state.rep)} × 100<br>
     通算利益 ${yen(state.totalProfit)}円${best&&best.score===score?"（自己ベスト更新！）":""}</p>
     <div class="row-btns" style="justify-content:center">
       <button class="ghost" id="copyBtn">結果をコピー</button>
@@ -390,13 +469,13 @@ function finalHtml(){
 function bindFinal(){
   const c=$("copyBtn"),a=$("againBtn");
   if(c)c.addEventListener("click",async()=>{
-    const score=state.money+Math.round(state.rep)*100;
+    const score=scoreOf();
     const title=TITLES.find(([min])=>score>=min)[1];
-    const text=`朝市のパン屋 14日間の結果: ${yen(score)}点（${title}）所持金${yen(state.money)}円・評判${Math.round(state.rep)} https://studysaltmuse.github.io/asaichi-bakery/`;
+    const text=`朝市のパン屋 14日間の結果: ${yen(score)}点（${title}）所持金${yen(state.money)}円${state.loanOwed?`・返済${yen(state.loanOwed)}円`:""}・評判${Math.round(state.rep)} https://studysaltmuse.github.io/asaichi-bakery/`;
     try{await navigator.clipboard.writeText(text);toast("結果をコピーしました");}
     catch(e){toast("コピーできませんでした");}
   });
-  if(a)a.addEventListener("click",()=>{state=newGame();save();render();bindFinal();});
+  if(a)a.addEventListener("click",()=>{state=newGame();shelfMode="plan";save();render();bindFinal();});
 }
 
 function openShop(){
@@ -424,12 +503,12 @@ function openShop(){
   const text=`${info.weather.name}の${state.day}日目。${state.bake}個焼いて${sold}個売れた`+
     (waste?`（売れ残り${waste}個は廃棄）`:"")+`。${notes.join("")}`;
   state.last={day:state.day,baked:state.bake,sold,revenue,cost,profit,text};
-  state.history.push({day:state.day,profit});
+  state.history.push({day:state.day,profit,baked:state.bake,sold,waste,price:state.price,recipe:state.recipe});
   state.log.push(text);
 
   if(state.day>=DAYS){
     state.finished=true;
-    const score=state.money+Math.round(state.rep)*100;
+    const score=scoreOf();
     if(!best||score>best.score){
       best={score,money:state.money,rep:Math.round(state.rep)};
       try{localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}
@@ -440,16 +519,19 @@ function openShop(){
     /* 明日の仕込みは今日の売れ行きを目安に */
     state.bake=clamp(sold+(waste===0?3:-Math.ceil(waste/2)),5,bakeCap());
   }
+  shelfMode="result";
   save();render();bindFinal();
   toast(state.finished?"14日間が終わりました":`${state.last.day}日目: ${profit>=0?"+":""}${yen(profit)}円`);
 }
 
-$("bake").addEventListener("input",e=>{state.bake=+e.target.value;save();render();});
+$("bake").addEventListener("input",e=>{state.bake=+e.target.value;shelfMode="plan";save();render();});
+$("shelfPlanBtn").addEventListener("click",()=>{shelfMode="plan";render();});
+$("shelfResultBtn").addEventListener("click",()=>{if(state.last){shelfMode="result";render();}});
 $("price").addEventListener("input",e=>{state.price=+e.target.value;save();render();});
 $("openBtn").addEventListener("click",openShop);
 $("restartBtn").addEventListener("click",()=>{
   if(confirm("最初からやり直しますか？（自己ベストは残ります）")){
-    state=newGame();save();render();bindFinal();toast("新しい14日間が始まりました");
+    state=newGame();shelfMode="plan";save();render();bindFinal();toast("新しい14日間が始まりました");
   }
 });
 render();bindFinal();
